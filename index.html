@@ -13,10 +13,15 @@
 @media (prefers-color-scheme:dark){:root{--bg:#0d1917;--card:#152623;--ink:#e6f1ef;--mute:#8fa8a3;--line:#243b37;--in:#34d3b9;--out:#fb7185;--warn:#fbbf24}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-top:env(safe-area-inset-top)}
-main{max-width:720px;margin:0 auto;padding:14px 14px calc(84px + env(safe-area-inset-bottom))}
-nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex:1;border:0;background:none;padding:13px 1px;font-size:.76rem;color:var(--mute)}
-nav button.on{color:var(--in);font-weight:700;box-shadow:inset 0 3px 0 var(--in)}
+body{padding-left:200px;transition:padding-left .2s}body.sb-off{padding-left:0}
+main{max-width:720px;margin:0 auto;padding:60px 14px calc(28px + env(safe-area-inset-bottom))}
+nav{position:fixed;top:0;bottom:0;left:0;width:200px;z-index:20;display:flex;flex-direction:column;gap:4px;background:var(--card);border-right:1px solid var(--line);padding:calc(64px + env(safe-area-inset-top)) 10px calc(12px + env(safe-area-inset-bottom));transition:transform .2s}
+nav button{text-align:left;border:0;background:none;padding:12px 14px;border-radius:10px;font-size:1rem;color:var(--ink)}
+nav button:hover{background:var(--bg)}nav button.on{background:var(--in);color:#fff;font-weight:700}
+body.sb-off nav{transform:translateX(-105%)}
+#tg{position:fixed;top:calc(10px + env(safe-area-inset-top));left:10px;z-index:30;width:42px;height:42px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:1.3rem;line-height:1}
+#bk{display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:10}
+@media(max-width:760px){body,body.sb-off{padding-left:0}body:not(.sb-off) #bk{display:block}nav{box-shadow:0 0 24px rgba(0,0,0,.25)}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
 h1{font-size:1.3rem;margin:4px 0 12px}h2{font-size:1rem;margin:0 0 10px}
 button,input,select{font:inherit;color:inherit}button{cursor:pointer}
@@ -59,6 +64,8 @@ dialog::backdrop{background:rgba(0,0,0,.45)}dialog h3{margin:0 0 4px}
 </head>
 <body>
 <main id="app"></main>
+<button id="tg" onclick="tgl()" aria-label="Ẩn hoặc hiện thanh trang">&#9776;</button>
+<div id="bk" onclick="sb(false)"></div>
 <nav>
   <button data-p="home" onclick="go(this)">Tổng quan</button>
   <button data-p="assets" onclick="go(this)">Tài sản</button>
@@ -264,7 +271,9 @@ const svSel=i=>{svBank=svBank==svKeys[i]?'':svKeys[i];render()},invSel=j=>{invOp
 function goto(p){page=p;render();scrollTo(0,0)}
 
 function render(){$('app').innerHTML=pages[page]();document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.p==page))}
-function go(b){page=b.dataset.p;render();scrollTo(0,0)}
+function go(b){page=b.dataset.p;render();scrollTo(0,0);if(innerWidth<=760)sb(false)}
+const sb=on=>{document.body.classList.toggle('sb-off',!on);try{localStorage.setItem('chitieu.sb',on?'1':'0')}catch(e){}};
+const tgl=()=>sb(document.body.classList.contains('sb-off'));
 function shift(d){if(per=='y')cur=(+cur.slice(0,4)+d)+cur.slice(4);else{const x=new Date(+cur.slice(0,4),+cur.slice(5)-1+d,1);cur=x.getFullYear()+'-'+pad(x.getMonth()+1)}render()}
 
 /* ---------- sao lưu ---------- */
@@ -278,7 +287,8 @@ function imp(el){const f=el.files[0];if(!f)return;const r=new FileReader();
     if(!S.budget&&d.budget)S.budget=+d.budget;if(!S.open&&d.open)S.open=+d.open;
     save();render();msg('Đã nhập '+n+' mục mới.')}catch(x){msg('File không hợp lệ. Hãy chọn file sao lưu do ứng dụng này tạo ra.')}};
   r.readAsText(f)}
-render();
+let sv0;try{sv0=localStorage.getItem('chitieu.sb')}catch(e){}
+sb(innerWidth<=760?false:sv0!='0');render();
 </script>
 </body>
 </html>
