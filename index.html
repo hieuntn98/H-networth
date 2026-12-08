@@ -81,11 +81,12 @@ const CATS={out:['Ăn uống','Đi lại','Nhà ở','Hóa đơn','Mua sắm','S
 const KINDS=['Quỹ mở','Chứng khoán','Tiền điện tử','Vàng','Khác'];
 const COL=['#0f9d8a','#4f7cff','#f2a33a','#8e6bd6','#2fb6d6','#e0527a','#9aa84b','#c0678f','#7a8a96'];
 const T=new Date().toLocaleDateString('sv-SE');
-let S={tx:[],loans:[],sav:[],inv:[],budget:0,open:0},page='home',hist=false,svBank='',invOpen='',invHide={},kindKeys=[],loanOpen='',svKeys=[],invKeys=[],loanKeys=[],per='m',cur=T.slice(0,7);
+let S={tx:[],loans:[],sav:[],inv:[],budget:0,open:0,px:{}},page='home',hist=false,svBank='',invOpen='',invHide={},kindKeys=[],loanOpen='',svKeys=[],invKeys=[],loanKeys=[],per='m',cur=T.slice(0,7);
 try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){msg('Không lưu được. Trình duyệt có thể đang chặn lưu dữ liệu.')}};
 const msg=t=>{if($('msg'))$('msg').textContent=t};
 const fmt=n=>new Intl.NumberFormat('vi-VN').format(Math.round(n))+' ₫';
+const fn=(n,d=8)=>new Intl.NumberFormat('vi-VN',{maximumFractionDigits:d}).format(n),fmtP=n=>fn(n,2)+' ₫';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0'),uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const P=s=>{const[a,b,c]=s.split('-');return new Date(a,b-1,c)},fmtD=d=>d.split('-').reverse().join('/');
@@ -102,7 +103,7 @@ function calc(){
   S.tx.forEach(t=>cash+=t.type=='in'?t.amount:-t.amount);
   S.sav.forEach(s=>{cash-=s.amount;if(s.done)cash+=s.amount+s.done.interest;else sv+=s.amount});
   S.loans.forEach(l=>{if(l.kind=='lend'){cash+=paid(l)-l.amount;recv+=rem(l)}else{cash+=l.amount-paid(l);debt+=rem(l)}});
-  const inv=S.inv.reduce((a,i)=>a+i.price*i.qty,0);cash-=inv;
+  const ic=invCalc();cash-=ic.cost;const inv=ic.val;
   const total=cash+sv+inv+recv;return{cash,sv,inv,recv,debt,total,net:total-debt};
 }
 
@@ -210,7 +211,7 @@ pages.tx=()=>{
 const svRow=s=>{
   const due=addM(s.date,s.term),left=Math.round((P(due)-P(T))/864e5),ex=s.amount*s.rate/100*s.term/12;
   return'<div class="card"><div><b>'+esc(s.bank)+'</b> <span class="mute">Sổ '+esc(s.code)+'</span>'+(s.done?'<span class="tag">Đã đáo hạn</span>':'')+'</div><div class="kv">'
-  +'<span>Số tiền gửi</span><b>'+fmt(s.amount)+'</b><span>Lãi suất</span><b>'+s.rate+'%/năm</b><span>Kỳ hạn</span><b>'+s.term+' tháng</b><span>Ngày gửi</span><b>'+fmtD(s.date)+'</b><span>Ngày đáo hạn</span><b>'+fmtD(due)+'</b>'
+  +'<span>Số tiền gửi</span><b>'+fmt(s.amount)+'</b><span>Lãi suất</span><b>'+fn(s.rate)+'%/năm</b><span>Kỳ hạn</span><b>'+fn(s.term)+' tháng</b><span>Ngày gửi</span><b>'+fmtD(s.date)+'</b><span>Ngày đáo hạn</span><b>'+fmtD(due)+'</b>'
   +(s.done?'<span>Ngày nhận tiền</span><b>'+fmtD(s.done.date)+'</b><span>Lãi thực nhận</span><b>'+fmt(s.done.interest)+'</b>':'<span>Số ngày còn lại</span><b>'+(left>0?left+' ngày':left==0?'Đến hạn hôm nay':'Quá hạn '+(-left)+' ngày')+'</b><span>Lãi dự kiến</span><b>'+fmt(ex)+'</b>')
   +'</div><div class="btns">'+(!s.done&&left<=0?'<button class="go" onclick="matureSv('+q(s.id)+')">Nhập đáo hạn</button>':'')+'<button onclick="svForm('+q(s.id)+')">Sửa</button><button onclick="del(\'sav\','+q(s.id)+')">Xóa</button></div></div>';
 };
@@ -252,23 +253,57 @@ pages.loans=()=>{
     +(g.ba?'<span>Đi vay</span><b>'+fmt(g.ba)+'</b><span>Đã trả</span><b>'+fmt(g.bp)+'</b><span>Còn phải trả</span><b class="out">'+fmt(g.ba-g.bp)+'</b>':'')+'</div>'
     +(o?g.list.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(loanRow).join(''):'')+'</div>'}).join(''):'<div class="card mute">Chưa có khoản vay nợ.</div>');
 };
-const invRow=i=>'<div class="sub"><div class="kv"><span>Thời gian</span><b>'+fmtD(i.date)+'</b><span>Giá mua</span><b>'+fmt(i.price)+'</b><span>Số lượng</span><b>'+i.qty+'</b><span>Tổng số tiền</span><b>'+fmt(i.price*i.qty)+'</b></div><div class="btns"><button onclick="invForm('+q(i.id)+')">Sửa</button><button onclick="del(\'inv\','+q(i.id)+')">Xóa</button></div></div>';
+const invRow=i=>'<div class="sub"><div class="kv"><span>Thời gian</span><b>'+fmtD(i.date)+'</b><span>Giá mua</span><b>'+fmtP(i.price)+'</b><span>Số lượng</span><b>'+fn(i.qty)+'</b><span>Tổng số tiền</span><b>'+fmt(i.price*i.qty)+'</b></div><div class="btns"><button onclick="invForm('+q(i.id)+')">Sửa</button><button onclick="del(\'inv\','+q(i.id)+')">Xóa</button></div></div>';
 pages.inv=()=>{
-  const by={},K={};
-  S.inv.forEach(i=>{const a=i.price*i.qty;by[i.kind]=(by[i.kind]||0)+a;const kk=K[i.kind]=K[i.kind]||{amt:0,G:{}},k=i.name.trim().toLowerCase(),g=kk.G[k]=kk.G[k]||{n:i.name.trim(),qty:0,amt:0,list:[]};kk.amt+=a;g.qty+=i.qty;g.amt+=a;g.list.push(i)});
+  const ic=invCalc(),K={},by={};
+  S.inv.forEach(i=>{const c=i.price*i.qty,p=pxOf(i),v=p?p.p*i.qty:c;by[i.kind]=(by[i.kind]||0)+v;const kk=K[i.kind]=K[i.kind]||{val:0,G:{}},k=i.name.trim().toLowerCase(),g=kk.G[k]=kk.G[k]||{n:i.name.trim(),qty:0,amt:0,val:0,list:[]};kk.val+=v;g.qty+=i.qty;g.amt+=c;g.val+=v;g.list.push(i)});
   invKeys=[];kindKeys=[];
-  const kinds=Object.keys(K).sort((a,b)=>(KINDS.indexOf(a)+1||99)-(KINDS.indexOf(b)+1||99)),tot=calc().inv||1;
-  return'<h1>Đầu tư</h1><div class="card"><div class="mute">Tổng vốn đã đầu tư</div><div class="big">'+fmt(calc().inv)+'</div>'+donut(Object.keys(by).map(k=>({n:k,v:by[k]})))+'<div class="btns"><button class="go" onclick="invForm()">+ Thêm khoản đầu tư</button></div></div>'
+  const kinds=Object.keys(K).sort((a,b)=>(KINDS.indexOf(a)+1||99)-(KINDS.indexOf(b)+1||99)),pl=ic.val-ic.cost,pc=ic.cost?pl/ic.cost*100:0;
+  return'<h1>Đầu tư</h1><div class="card"><div class="mute">Tổng giá trị hiện tại</div><div class="big">'+fmt(ic.val)+'</div><div class="'+(pl<0?'out':'in')+'">'+(pl>=0?'+':'')+fmt(pl)+' ('+(pl>=0?'+':'')+fn(pc,1)+'%)</div><div class="mute">Vốn đầu tư '+fmt(ic.cost)+(ic.miss?'. '+ic.miss+' khoản chưa có giá thị trường, tạm tính theo vốn.':'')+'</div>'
+  +donut(Object.keys(by).map(k=>({n:k,v:by[k]})))+'<div class="btns"><button class="go" onclick="invForm()">+ Thêm khoản đầu tư</button><button onclick="refreshPx(1)">'+(pxBusy?'Đang cập nhật...':'Cập nhật giá')+'</button></div><div class="mute" style="margin-top:8px">'+esc(pxMsg)+'</div></div>'
   +'<h2 class="gh">Danh mục đầu tư</h2><div class="mute" style="margin:-4px 2px 0">Phân loại theo loại tài sản, rồi đến tên tài sản. Chạm vào tên tài sản để xem các giao dịch đã nhập.</div>'
-  +(kinds.length?kinds.map(kd=>{const kk=K[kd],names=Object.keys(kk.G).sort((a,b)=>kk.G[b].amt-kk.G[a].amt),hid=invHide[kd],ki=kindKeys.push(kd)-1;
-    return'<button class="kh" onclick="kindSel('+ki+')"><span>'+esc(kd)+' <span class="mute">('+names.length+' tài sản)</span></span><span>'+fmt(kk.amt)+' · '+Math.round(kk.amt/tot*100)+'% '+(hid?'▾':'▴')+'</span></button>'
-    +(hid?'':names.map(k=>{const g=kk.G[k],key=kd+'|'+k,o=invOpen==key,j=invKeys.push(key)-1;
-      return'<div class="card"><button class="acc" onclick="invSel('+j+')"><b>'+esc(g.n)+'</b><span>'+(o?'▴':'▾')+'</span></button><div class="kv"><span>Tổng vốn</span><b>'+fmt(g.amt)+'</b><span>Tổng số lượng</span><b>'+(+g.qty.toFixed(8))+'</b><span>Giá mua bình quân</span><b>'+fmt(g.amt/g.qty)+'</b><span>Số lần mua</span><b>'+g.list.length+'</b></div>'
+  +(kinds.length?kinds.map(kd=>{const kk=K[kd],names=Object.keys(kk.G).sort((a,b)=>kk.G[b].val-kk.G[a].val),hid=invHide[kd],ki=kindKeys.push(kd)-1;
+    return'<button class="kh" onclick="kindSel('+ki+')"><span>'+esc(kd)+' <span class="mute">('+names.length+' tài sản)</span></span><span>'+fmt(kk.val)+' · '+Math.round(kk.val/(ic.val||1)*100)+'% '+(hid?'▾':'▴')+'</span></button>'
+    +(hid?'':names.map(k=>{const g=kk.G[k],key=kd+'|'+k,o=invOpen==key,j=invKeys.push(key)-1,p=S.px[key],d=g.val-g.amt;
+      return'<div class="card"><button class="acc" onclick="invSel('+j+')"><b>'+esc(g.n)+'</b><span>'+(o?'▴':'▾')+'</span></button><div class="kv"><span>Vốn đầu tư</span><b>'+fmt(g.amt)+'</b><span>Tổng số lượng</span><b>'+fn(g.qty)+'</b><span>Giá mua bình quân</span><b>'+fmtP(g.amt/g.qty)+'</b><span>Số lần mua</span><b>'+g.list.length+'</b>'
+      +(p?'<span>Giá hiện tại'+(p.auto?'':' (nhập tay)')+'</span><b>'+fmtP(p.p)+'</b><span>Giá trị hiện tại</span><b>'+fmt(g.val)+'</b><span>Lãi/lỗ</span><b class="'+(d<0?'out':'in')+'">'+(d>=0?'+':'')+fmt(d)+'</b><span>Cập nhật giá</span><b>'+fmtT(p.t)+'</b>':'<span>Giá hiện tại</span><b>Chưa có</b>')
+      +'</div><div class="btns"><button onclick="pxForm('+j+')">Nhập giá</button></div>'
       +(o?g.list.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(invRow).join(''):'')+'</div>'}).join(''))}).join(''):'<div class="card mute" style="margin-top:10px">Chưa có khoản đầu tư.</div>');
 };
 const kindSel=i=>{const k=kindKeys[i];invHide[k]=!invHide[k];render()};
 const svSel=i=>{svBank=svBank==svKeys[i]?'':svKeys[i];render()},invSel=j=>{invOpen=invOpen==invKeys[j]?'':invKeys[j];render()},loanSel=j=>{loanOpen=loanOpen==loanKeys[j]?'':loanKeys[j];render()};
 function goto(p){page=p;render();scrollTo(0,0)}
+/* ---------- giá thị trường ---------- */
+let pxMsg='',pxBusy=false;
+const pxKey=i=>i.kind+'|'+i.name.trim().toLowerCase(),pxOf=i=>S.px[pxKey(i)];
+const fmtT=t=>new Date(t).toLocaleString('vi-VN',{hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'});
+function invCalc(){let cost=0,val=0,miss=0;S.inv.forEach(i=>{const c=i.price*i.qty,p=pxOf(i);cost+=c;if(p)val+=p.p*i.qty;else{val+=c;miss++}});return{cost,val,miss}}
+const PROX=['','https://api.allorigins.win/raw?url=','https://corsproxy.io/?url='];
+async function getText(u){let e;for(const p of PROX){const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),9000);
+  try{const r=await fetch(p?p+encodeURIComponent(u):u,{cache:'no-store',signal:ac.signal});if(r.ok)return await r.text()}catch(x){e=x}finally{clearTimeout(tm)}}throw e||new Error('http')}
+async function goldPx(site){
+  const x=new DOMParser().parseFromString(await getText('https://giavang.org/trong-nuoc/'+site+'/'),'text/html').body.textContent.replace(/\s+/g,' ');
+  const m=x.match(/Giá vàng Nhẫn.{0,120}?Mua vào\s*([\d.,]+)/i);if(!m)throw new Error('parse');
+  return +m[1].replace(/[.,]/g,'')*1000/10; /* x1000đ/lượng -> đ/chỉ */
+}
+async function fundNav(code){
+  const r=await fetch('https://api.fmarket.vn/res/products/filter',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({types:['NEW_FUND','TRADING_FUND'],page:1,pageSize:200,sortOrder:'DESC',sortField:'navTo6Months',isIpo:false,fundAssetTypes:[],bondRemainPeriods:[],searchField:code,isBuyByReward:false,thirdAppIds:[]})});
+  const j=await r.json(),f=((j.data||{}).rows||[]).find(x=>String(x.shortName||x.code).toUpperCase()==code.toUpperCase());
+  if(!f||!(f.nav>0))throw new Error('nf');return f.nav;
+}
+async function refreshPx(manual){
+  if(pxBusy)return;const seen={},tasks=[],fail=[];
+  S.inv.forEach(i=>{const k=pxKey(i);if(seen[k])return;seen[k]=1;const n=i.name.trim().toLowerCase();let f=null,src='';
+    if(i.kind=='Vàng'&&/sjc/.test(n)){f=()=>goldPx('sjc');src='SJC (giavang.org)'}
+    else if(i.kind=='Vàng'&&/doji/.test(n)){f=()=>goldPx('doji');src='DOJI (giavang.org)'}
+    else if(i.kind=='Quỹ mở'){f=()=>fundNav(i.name.trim());src='Fmarket'}
+    if(f)tasks.push(f().then(p=>{S.px[k]={p,t:Date.now(),src,auto:1}}).catch(()=>{fail.push(i.name.trim())}))});
+  if(!tasks.length){if(manual){pxMsg='Chưa có tài sản nào hỗ trợ giá tự động. Hãy dùng nút Nhập giá.';render()}return}
+  pxBusy=true;if(manual)render();await Promise.all(tasks);pxBusy=false;save();
+  pxMsg=fail.length?'':'Cập nhật lúc '+fmtT(Date.now());
+  if(['inv','home','assets'].includes(page))render();
+}
+function pxForm(j){const k=invKeys[j],p=S.px[k];form('Giá thị trường hiện tại',[{k:'p',l:'Giá hiện tại (₫ cho 1 đơn vị)',t:'number',d:1,m:1}],{p:p?p.p:''},o=>{if(!(o.p>0))return'Giá phải lớn hơn 0.';S.px[k]={p:o.p,t:Date.now(),src:'Nhập tay',auto:0}})}
 
 function render(){$('app').innerHTML=pages[page]();document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.p==page))}
 function go(b){page=b.dataset.p;render();scrollTo(0,0);if(innerWidth<=760)sb(false)}
@@ -284,11 +319,13 @@ function csv(){const k=v=>'"'+String(v).replace(/"/g,'""')+'"';
 function imp(el){const f=el.files[0];if(!f)return;const r=new FileReader();
   r.onload=()=>{try{const d=JSON.parse(r.result);if(!Array.isArray(d.tx))throw 0;let n=0;
     ['tx','loans','sav','inv'].forEach(c=>{const have=new Set(S[c].map(x=>x.id));(d[c]||[]).forEach(x=>{if(x&&x.id&&!have.has(x.id)){S[c].push(x);n++}})});
-    if(!S.budget&&d.budget)S.budget=+d.budget;if(!S.open&&d.open)S.open=+d.open;
+    if(d.px)Object.keys(d.px).forEach(k=>{if(!S.px[k])S.px[k]=d.px[k]});if(!S.budget&&d.budget)S.budget=+d.budget;if(!S.open&&d.open)S.open=+d.open;
     save();render();msg('Đã nhập '+n+' mục mới.')}catch(x){msg('File không hợp lệ. Hãy chọn file sao lưu do ứng dụng này tạo ra.')}};
   r.readAsText(f)}
 let sv0;try{sv0=localStorage.getItem('chitieu.sb')}catch(e){}
 sb(innerWidth<=760?false:sv0!='0');render();
+refreshPx();setInterval(()=>{if(!document.hidden)refreshPx()},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshPx()});
 </script>
 </body>
 </html>
