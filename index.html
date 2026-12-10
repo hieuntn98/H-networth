@@ -41,6 +41,7 @@ button,input,select{font:inherit;color:inherit}button{cursor:pointer}
 .dn{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.dn svg{flex:none;transform:rotate(0deg)}
 .lg{flex:1;min-width:180px;font-size:.9rem}.lg div{display:flex;align-items:center;gap:6px;margin:3px 0}
 .lg i,.lg2 i{width:10px;height:10px;border-radius:3px;display:inline-block}.lg b{margin-left:auto;font-weight:600}.lg span{color:var(--mute);min-width:96px;text-align:right}
+.eye{background:none;border:0;color:var(--mute);padding:2px 6px;vertical-align:middle;margin-left:4px}
 .bc{width:100%;height:auto;margin-top:6px}.bc text{font-size:11px;fill:var(--mute)}
 .lg2{display:flex;gap:14px;font-size:.85rem;color:var(--mute)}.lg2 span{display:flex;align-items:center;gap:5px}
 .tx{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
@@ -82,10 +83,11 @@ const CATS={out:['Ăn uống','Đi lại','Nhà ở','Hóa đơn','Mua sắm','S
 const KINDS=['Quỹ mở','Chứng khoán','Tiền điện tử','Vàng','Khác'];
 const COL=['#0f9d8a','#4f7cff','#f2a33a','#8e6bd6','#2fb6d6','#e0527a','#9aa84b','#c0678f','#7a8a96'];
 const T=new Date().toLocaleDateString('sv-SE');
-let S={tx:[],loans:[],sav:[],inv:[],budget:0,open:0,px:{}},page='home',hist=false,svBank='',invOpen='',invHide={},kindKeys=[],loanOpen='',svKeys=[],invKeys=[],loanKeys=[],per='m',cur=T.slice(0,7);
+let S={tx:[],loans:[],sav:[],inv:[],budget:0,open:0,px:{}},page='home',hist=false,hideBal=false,svBank='',invOpen='',invHide={},kindKeys=[],loanOpen='',svKeys=[],invKeys=[],loanKeys=[],per='m',cur=T.slice(0,7);
 try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){msg('Không lưu được. Trình duyệt có thể đang chặn lưu dữ liệu.')}};
 const msg=t=>{if($('msg'))$('msg').textContent=t};
+const MASK='••••••••',mny=n=>hideBal?MASK:fmt(n),mnyP=n=>hideBal?MASK:fmtP(n),mnyS=n=>hideBal?MASK:(n>=0?'+':'')+fmt(n);
 const fmt=n=>new Intl.NumberFormat('vi-VN').format(Math.round(n))+' ₫';
 const fn=(n,d=8)=>new Intl.NumberFormat('vi-VN',{maximumFractionDigits:d}).format(n),fmtP=n=>fn(n,2)+' ₫';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -108,15 +110,15 @@ function calc(){
   const total=cash+sv+inv+recv;return{cash,sv,inv,recv,debt,total,net:total-debt};
 }
 
-function donut(it){
+function donut(it,h){
   const tot=it.reduce((a,x)=>a+x.v,0);if(!tot)return'<p class="mute">Chưa có dữ liệu.</p>';let o=25;
   return'<div class="dn"><svg viewBox="0 0 42 42" width="150" height="150"><circle cx="21" cy="21" r="15.9155" fill="none" stroke="var(--line)" stroke-width="6"/>'
   +it.map((x,i)=>{const p=x.v/tot*100,s='<circle cx="21" cy="21" r="15.9155" fill="none" stroke="'+COL[i%9]+'" stroke-width="6" stroke-dasharray="'+p+' '+(100-p)+'" stroke-dashoffset="'+o+'"><title>'+esc(x.n)+'</title></circle>';o-=p;return s}).join('')
-  +'</svg><div class="lg">'+it.map((x,i)=>'<div'+(x.p?' onclick="goto(\''+x.p+'\')" style="cursor:pointer"':'')+'><i style="background:'+COL[i%9]+'"></i>'+esc(x.n)+'<b>'+Math.round(x.v/tot*100)+'%</b><span>'+fmt(x.v)+'</span></div>').join('')+'</div></div>';
+  +'</svg><div class="lg">'+it.map((x,i)=>'<div'+(x.p?' onclick="goto(\''+x.p+'\')" style="cursor:pointer"':'')+'><i style="background:'+COL[i%9]+'"></i>'+esc(x.n)+'<b>'+Math.round(x.v/tot*100)+'%</b><span>'+(h?MASK:fmt(x.v))+'</span></div>').join('')+'</div></div>';
 }
-function bars(lb,ser){
+function bars(lb,ser,h){
   const W=640,H=200,n=lb.length,mx=Math.max(1,...ser.flatMap(s=>s.v)),g=(W-10)/n,bw=g*.8/ser.length;
-  return'<svg viewBox="0 0 '+W+' '+(H+22)+'" class="bc">'+lb.map((l,i)=>ser.map((s,j)=>{const h=s.v[i]/mx*H;return'<rect x="'+(5+i*g+g*.1+j*bw)+'" y="'+(H-h)+'" width="'+bw+'" height="'+h+'" rx="2" style="fill:'+s.c+'"><title>'+l+': '+fmt(s.v[i])+'</title></rect>'}).join('')+(n<=12||i%5==0?'<text x="'+(5+i*g+g/2)+'" y="'+(H+15)+'" text-anchor="middle">'+l+'</text>':'')).join('')
+  return'<svg viewBox="0 0 '+W+' '+(H+22)+'" class="bc">'+lb.map((l,i)=>ser.map((s,j)=>{const h=s.v[i]/mx*H;return'<rect x="'+(5+i*g+g*.1+j*bw)+'" y="'+(H-h)+'" width="'+bw+'" height="'+h+'" rx="2" style="fill:'+s.c+'"><title>'+l+': '+(h?MASK:fmt(s.v[i]))+'</title></rect>'}).join('')+(n<=12||i%5==0?'<text x="'+(5+i*g+g/2)+'" y="'+(H+15)+'" text-anchor="middle">'+l+'</text>':'')).join('')
   +'<line x1="0" x2="'+W+'" y1="'+H+'" y2="'+H+'" style="stroke:var(--line)"/></svg><div class="lg2">'+ser.map(s=>'<span><i style="background:'+s.c+'"></i>'+s.n+'</span>').join('')+'</div>';
 }
 function series(keys){
@@ -125,7 +127,7 @@ function series(keys){
   return[{n:'Thu',c:'var(--in)',v:a},{n:'Chi',c:'var(--out)',v:b}];
 }
 const months=y=>[...Array(12)].map((_,i)=>y+'-'+pad(i+1));
-const summary=(si,so)=>'<div class="row3"><div><div class="mute">Thu</div><div class="in">'+fmt(si)+'</div></div><div><div class="mute">Chi</div><div class="out">'+fmt(so)+'</div></div><div><div class="mute">Số dư</div><div>'+fmt(si-so)+'</div></div></div>';
+const summary=(si,so,h)=>{const M=n=>h?MASK:fmt(n);return'<div class="row3"><div><div class="mute">Thu</div><div class="in">'+M(si)+'</div></div><div><div class="mute">Chi</div><div class="out">'+M(so)+'</div></div><div><div class="mute">Số dư</div><div>'+M(si-so)+'</div></div></div>'};
 
 /* ---------- form chung ---------- */
 function form(title,fields,v,ok){
@@ -183,13 +185,13 @@ function invForm(id){
 const pages={};
 pages.home=()=>{
   const c=calc(),ms=S.tx.filter(t=>t.date.startsWith(T.slice(0,7))),y=T.slice(0,4);
-  return'<h1>Tổng quan</h1><div class="card"><div class="mute">Tổng tài sản</div><div class="big">'+fmt(c.total)+'</div>'
-  +(c.debt?'<div class="mute">Nợ phải trả '+fmt(c.debt)+'. Tài sản ròng <b>'+fmt(c.net)+'</b></div>':'')
-  +donut([{n:'Tiền',v:c.cash},{n:'Tiết kiệm',v:c.sv},{n:'Đầu tư',v:c.inv},{n:'Cho vay chưa thu',v:c.recv}].filter(x=>x.v>0))+'</div>'
-  +'<div class="card"><h2>Tháng '+(+T.slice(5,7))+'/'+y+'</h2>'+summary(sum(ms,'in'),sum(ms,'out'))+'</div>'
-  +'<div class="card"><h2>Thu chi theo tháng, năm '+y+'</h2>'+bars(months(y).map((_,i)=>'T'+(i+1)),series(months(y)))+'</div>'
-  +'<div class="card"><h2>Cài đặt và sao lưu</h2><label>Số dư tiền ban đầu (₫)</label><input type="text" inputmode="numeric" value="'+fmtN(S.open)+'" placeholder="0" oninput="live(this)" onchange="S.open=num(this.value);save();render()">'
-  +'<label>Ngân sách chi mỗi tháng (₫)</label><input type="text" inputmode="numeric" value="'+fmtN(S.budget)+'" oninput="live(this)" placeholder="Để trống nếu không dùng" onchange="S.budget=num(this.value);save();render()">'
+  return'<h1>Tổng quan</h1><div class="card"><div class="mute">Tổng tài sản'+eyeBtn()+'</div><div class="big">'+mny(c.total)+'</div>'
+  +(c.debt?'<div class="mute">Nợ phải trả '+mny(c.debt)+'. Tài sản ròng <b>'+mny(c.net)+'</b></div>':'')
+  +donut([{n:'Tiền',v:c.cash},{n:'Tiết kiệm',v:c.sv},{n:'Đầu tư',v:c.inv},{n:'Cho vay chưa thu',v:c.recv}].filter(x=>x.v>0),hideBal)+'</div>'
+  +'<div class="card"><h2>Tháng '+(+T.slice(5,7))+'/'+y+'</h2>'+summary(sum(ms,'in'),sum(ms,'out'),hideBal)+'</div>'
+  +'<div class="card"><h2>Thu chi theo tháng, năm '+y+'</h2>'+bars(months(y).map((_,i)=>'T'+(i+1)),series(months(y)),hideBal)+'</div>'
+  +'<div class="card"><h2>Cài đặt và sao lưu</h2><label>Số dư tiền ban đầu (₫)</label><input type="'+(hideBal?'password':'text')+'" inputmode="numeric" value="'+fmtN(S.open)+'" placeholder="0" oninput="live(this)" onchange="S.open=num(this.value);save();render()">'
+  +'<label>Ngân sách chi mỗi tháng (₫)</label><input type="'+(hideBal?'password':'text')+'" inputmode="numeric" value="'+fmtN(S.budget)+'" oninput="live(this)" placeholder="Để trống nếu không dùng" onchange="S.budget=num(this.value);save();render()">'
   +'<div class="btns"><button onclick="exp()">Xuất file sao lưu</button><label>Nhập file sao lưu<input type="file" accept=".json" hidden onchange="imp(this)"></label><button onclick="csv()">Xuất thu/chi CSV</button></div>'
   +'<p class="mute">Dữ liệu chỉ lưu trong trình duyệt của thiết bị này. Để chuyển sang thiết bị khác: xuất file sao lưu, gửi sang máy kia rồi nhập vào. Mục trùng không bị nhân đôi.</p><div id="msg"></div></div>';
 };
@@ -212,17 +214,17 @@ pages.tx=()=>{
 const svRow=s=>{
   const due=addM(s.date,s.term),left=Math.round((P(due)-P(T))/864e5),ex=s.amount*s.rate/100*s.term/12;
   return'<div class="card"><div><b>'+esc(s.bank)+'</b> <span class="mute">Sổ '+esc(s.code)+'</span>'+(s.done?'<span class="tag">Đã đáo hạn</span>':'')+'</div><div class="kv">'
-  +'<span>Số tiền gửi</span><b>'+fmt(s.amount)+'</b><span>Lãi suất</span><b>'+fn(s.rate)+'%/năm</b><span>Kỳ hạn</span><b>'+fn(s.term)+' tháng</b><span>Ngày gửi</span><b>'+fmtD(s.date)+'</b><span>Ngày đáo hạn</span><b>'+fmtD(due)+'</b>'
-  +(s.done?'<span>Ngày nhận tiền</span><b>'+fmtD(s.done.date)+'</b><span>Lãi thực nhận</span><b>'+fmt(s.done.interest)+'</b>':'<span>Số ngày còn lại</span><b>'+(left>0?left+' ngày':left==0?'Đến hạn hôm nay':'Quá hạn '+(-left)+' ngày')+'</b><span>Lãi dự kiến</span><b>'+fmt(ex)+'</b>')
+  +'<span>Số tiền gửi</span><b>'+mny(s.amount)+'</b><span>Lãi suất</span><b>'+fn(s.rate)+'%/năm</b><span>Kỳ hạn</span><b>'+fn(s.term)+' tháng</b><span>Ngày gửi</span><b>'+fmtD(s.date)+'</b><span>Ngày đáo hạn</span><b>'+fmtD(due)+'</b>'
+  +(s.done?'<span>Ngày nhận tiền</span><b>'+fmtD(s.done.date)+'</b><span>Lãi thực nhận</span><b>'+mny(s.done.interest)+'</b>':'<span>Số ngày còn lại</span><b>'+(left>0?left+' ngày':left==0?'Đến hạn hôm nay':'Quá hạn '+(-left)+' ngày')+'</b><span>Lãi dự kiến</span><b>'+mny(ex)+'</b>')
   +'</div><div class="btns">'+(!s.done&&left<=0?'<button class="go" onclick="matureSv('+q(s.id)+')">Nhập đáo hạn</button>':'')+'<button onclick="svForm('+q(s.id)+')">Sửa</button><button onclick="del(\'sav\','+q(s.id)+')">Xóa</button></div></div>';
 };
 pages.assets=()=>{
-  const c=calc(),R=(n,v,p)=>'<div class="lk" onclick="goto(\''+p+'\')"><span>'+n+'</span><b>'+fmt(v)+'</b><i>›</i></div>';
-  return'<h1>Tài sản</h1><div class="card"><div class="mute">Tổng tài sản</div><div class="big">'+fmt(c.total)+'</div>'
-  +donut([{n:'Tiền',v:c.cash,p:'tx'},{n:'Tiết kiệm',v:c.sv,p:'sav'},{n:'Đầu tư',v:c.inv,p:'inv'},{n:'Cho vay chưa thu',v:c.recv,p:'loans'}].filter(x=>x.v>0))
+  const c=calc(),R=(n,v,p)=>'<div class="lk" onclick="goto(\''+p+'\')"><span>'+n+'</span><b>'+mny(v)+'</b><i>›</i></div>';
+  return'<h1>Tài sản</h1><div class="card"><div class="mute">Tổng tài sản'+eyeBtn()+'</div><div class="big">'+mny(c.total)+'</div>'
+  +donut([{n:'Tiền',v:c.cash,p:'tx'},{n:'Tiết kiệm',v:c.sv,p:'sav'},{n:'Đầu tư',v:c.inv,p:'inv'},{n:'Cho vay chưa thu',v:c.recv,p:'loans'}].filter(x=>x.v>0),hideBal)
   +'<div class="mute" style="margin:10px 0 4px">Chạm vào một mục để mở trang quản lý.</div>'
   +R('Tiền hiện có',c.cash,'tx')+R('Tiết kiệm',c.sv,'sav')+R('Đầu tư',c.inv,'inv')+R('Cho vay chưa thu',c.recv,'loans')
-  +(c.debt?R('Nợ phải trả',c.debt,'loans')+'<div class="lk" style="cursor:default"><span>Tài sản ròng</span><b>'+fmt(c.net)+'</b><i></i></div>':'')+'</div>';
+  +(c.debt?R('Nợ phải trả',c.debt,'loans')+'<div class="lk" style="cursor:default"><span>Tài sản ròng</span><b>'+mny(c.net)+'</b><i></i></div>':'')+'</div>';
 };
 pages.sav=()=>{
   const c=calc(),due=s=>addM(s.date,s.term),B={};
@@ -230,9 +232,9 @@ pages.sav=()=>{
     if(s.done)b.got+=s.done.interest;else{b.cnt++;b.amt+=s.amount;b.exp+=s.amount*s.rate/100*s.term/12}});
   const ks=Object.keys(B).sort((a,b)=>B[b].amt-B[a].amt);svKeys=ks;
   const L=S.sav.filter(s=>!svBank||s.bank.trim().toLowerCase()==svBank).sort((a,b)=>(!!a.done-!!b.done)||(a.done?due(b).localeCompare(due(a)):due(a).localeCompare(due(b))));
-  return'<h1>Tiết kiệm</h1><div class="card"><div class="mute">Đang gửi tiết kiệm</div><div class="big">'+fmt(c.sv)+'</div><div class="btns"><button class="go" onclick="svForm()">+ Mở sổ tiết kiệm</button></div></div>'
-  +'<div class="card"><h2>Theo ngân hàng</h2>'+(ks.length?donut(ks.filter(k=>B[k].amt>0).map(k=>({n:B[k].n,v:B[k].amt})))+'<div class="mute" style="margin:10px 0 4px">Chạm vào một ngân hàng để lọc danh sách sổ.</div>'
-    +ks.map((k,i)=>{const b=B[k];return'<div class="lk" onclick="svSel('+i+')"><span><b>'+esc(b.n)+'</b><div class="mute">'+b.cnt+' sổ đang gửi · lãi dự kiến '+fmt(b.exp)+(b.got?' · lãi đã nhận '+fmt(b.got):'')+'</div></span><b>'+fmt(b.amt)+'</b><i>'+(svBank==k?'✓':'›')+'</i></div>'}).join(''):'<div class="mute">Chưa có sổ tiết kiệm.</div>')+'</div>'
+  return'<h1>Tiết kiệm</h1><div class="card"><div class="mute">Đang gửi tiết kiệm'+eyeBtn()+'</div><div class="big">'+mny(c.sv)+'</div><div class="btns"><button class="go" onclick="svForm()">+ Mở sổ tiết kiệm</button></div></div>'
+  +'<div class="card"><h2>Theo ngân hàng</h2>'+(ks.length?donut(ks.filter(k=>B[k].amt>0).map(k=>({n:B[k].n,v:B[k].amt})),hideBal)+'<div class="mute" style="margin:10px 0 4px">Chạm vào một ngân hàng để lọc danh sách sổ.</div>'
+    +ks.map((k,i)=>{const b=B[k];return'<div class="lk" onclick="svSel('+i+')"><span><b>'+esc(b.n)+'</b><div class="mute">'+b.cnt+' sổ đang gửi · lãi dự kiến '+mny(b.exp)+(b.got?' · lãi đã nhận '+mny(b.got):'')+'</div></span><b>'+mny(b.amt)+'</b><i>'+(svBank==k?'✓':'›')+'</i></div>'}).join(''):'<div class="mute">Chưa có sổ tiết kiệm.</div>')+'</div>'
   +'<h2 class="gh">Các sổ tiết kiệm'+(svBank&&B[svBank]?': '+esc(B[svBank].n):'')+'</h2>'
   +(svBank?'<div class="btns" style="margin:0 0 10px"><button onclick="svBank=\'\';render()">Xem tất cả ngân hàng</button></div>':'')+(L.length?L.map(svRow).join(''):'<div class="card mute">Chưa có sổ nào.</div>');
 };
@@ -258,25 +260,30 @@ pages.loans=()=>{
     +(g.ba?'<span>Đi vay</span><b>'+fmt(g.ba)+'</b><span>Đã trả</span><b>'+fmt(g.bp)+'</b><span>Còn phải trả</span><b class="out">'+fmt(g.ba-g.bp)+'</b>':'')+'</div>'
     +'<div class="btns">'+(g.la-g.lp>0?'<button class="go" onclick="personPay('+j+',\'lend\')">Thu hồi nợ</button>':'')+(g.ba-g.bp>0?'<button class="go" onclick="personPay('+j+',\'borrow\')">Trả nợ</button>':'')+'</div>'+(o?'<div class="mute" style="margin-top:8px">Chạm vào một khoản vay để sửa.</div>'+loanHist(g,'lend')+loanHist(g,'borrow'):'')+'</div>'}).join(''):'<div class="card mute">Chưa có khoản vay nợ.</div>');
 };
-const invRow=i=>'<div class="sub"><div class="kv"><span>Thời gian</span><b>'+fmtD(i.date)+'</b><span>Giá mua</span><b>'+fmtP(i.price)+'</b><span>Số lượng</span><b>'+fn(i.qty)+'</b><span>Tổng số tiền</span><b>'+fmt(i.price*i.qty)+'</b></div><div class="btns"><button onclick="invForm('+q(i.id)+')">Sửa</button><button onclick="del(\'inv\','+q(i.id)+')">Xóa</button></div></div>';
+const invRow=i=>'<div class="sub"><div class="kv"><span>Thời gian</span><b>'+fmtD(i.date)+'</b><span>Giá mua</span><b>'+mnyP(i.price)+'</b><span>Số lượng</span><b>'+fn(i.qty)+'</b><span>Tổng số tiền</span><b>'+mny(i.price*i.qty)+'</b></div><div class="btns"><button onclick="invForm('+q(i.id)+')">Sửa</button><button onclick="del(\'inv\','+q(i.id)+')">Xóa</button></div></div>';
 pages.inv=()=>{
   const ic=invCalc(),K={},by={};
   S.inv.forEach(i=>{const c=i.price*i.qty,p=pxOf(i),v=p?p.p*i.qty:c;by[i.kind]=(by[i.kind]||0)+v;const kk=K[i.kind]=K[i.kind]||{val:0,G:{}},k=i.name.trim().toLowerCase(),g=kk.G[k]=kk.G[k]||{n:i.name.trim(),qty:0,amt:0,val:0,list:[]};kk.val+=v;g.qty+=i.qty;g.amt+=c;g.val+=v;g.list.push(i)});
   invKeys=[];kindKeys=[];
   const kinds=Object.keys(K).sort((a,b)=>(KINDS.indexOf(a)+1||99)-(KINDS.indexOf(b)+1||99)),pl=ic.val-ic.cost,pc=ic.cost?pl/ic.cost*100:0;
-  return'<h1>Đầu tư</h1><div class="card"><div class="mute">Tổng giá trị hiện tại</div><div class="big">'+fmt(ic.val)+'</div><div class="'+(pl<0?'out':'in')+'">'+(pl>=0?'+':'')+fmt(pl)+' ('+(pl>=0?'+':'')+fn(pc,1)+'%)</div><div class="mute">Vốn đầu tư '+fmt(ic.cost)+(ic.miss?'. '+ic.miss+' khoản chưa có giá thị trường, tạm tính theo vốn.':'')+'</div>'
-  +donut(Object.keys(by).map(k=>({n:k,v:by[k]})))+'<div class="btns"><button class="go" onclick="invForm()">+ Thêm khoản đầu tư</button><button onclick="refreshPx(1)">'+(pxBusy?'Đang cập nhật...':'Cập nhật giá')+'</button></div><div class="mute" style="margin-top:8px">'+esc(pxMsg)+'</div></div>'
+  return'<h1>Đầu tư</h1><div class="card"><div class="mute">Tổng giá trị hiện tại'+eyeBtn()+'</div><div class="big">'+mny(ic.val)+'</div><div class="'+(pl<0?'out':'in')+'">'+mnyS(pl)+' ('+(pl>=0?'+':'')+fn(pc,1)+'%)</div><div class="mute">Vốn đầu tư '+mny(ic.cost)+(ic.miss?'. '+ic.miss+' khoản chưa có giá thị trường, tạm tính theo vốn.':'')+'</div>'
+  +donut(Object.keys(by).map(k=>({n:k,v:by[k]})),hideBal)+'<div class="btns"><button class="go" onclick="invForm()">+ Thêm khoản đầu tư</button><button onclick="refreshPx(1)">'+(pxBusy?'Đang cập nhật...':'Cập nhật giá')+'</button></div><div class="mute" style="margin-top:8px">'+esc(pxMsg)+'</div></div>'
   +'<h2 class="gh">Danh mục đầu tư</h2><div class="mute" style="margin:-4px 2px 0">Phân loại theo loại tài sản, rồi đến tên tài sản. Chạm vào tên tài sản để xem các giao dịch đã nhập.</div>'
   +(kinds.length?kinds.map(kd=>{const kk=K[kd],names=Object.keys(kk.G).sort((a,b)=>kk.G[b].val-kk.G[a].val),hid=invHide[kd],ki=kindKeys.push(kd)-1;
-    return'<button class="kh" onclick="kindSel('+ki+')"><span>'+esc(kd)+' <span class="mute">('+names.length+' tài sản)</span></span><span>'+fmt(kk.val)+' · '+Math.round(kk.val/(ic.val||1)*100)+'% '+(hid?'▾':'▴')+'</span></button>'
+    return'<button class="kh" onclick="kindSel('+ki+')"><span>'+esc(kd)+' <span class="mute">('+names.length+' tài sản)</span></span><span>'+mny(kk.val)+' · '+Math.round(kk.val/(ic.val||1)*100)+'% '+(hid?'▾':'▴')+'</span></button>'
     +(hid?'':names.map(k=>{const g=kk.G[k],key=kd+'|'+k,o=invOpen==key,j=invKeys.push(key)-1,p=S.px[key],d=g.val-g.amt;
-      return'<div class="card"><button class="acc" onclick="invSel('+j+')"><b>'+esc(g.n)+'</b><span>'+(o?'▴':'▾')+'</span></button><div class="kv"><span>Vốn đầu tư</span><b>'+fmt(g.amt)+'</b><span>Tổng số lượng</span><b>'+fn(g.qty)+'</b><span>Giá mua bình quân</span><b>'+fmtP(g.amt/g.qty)+'</b><span>Số lần mua</span><b>'+g.list.length+'</b>'
-      +(p?'<span>Giá hiện tại'+(p.auto?'':' (nhập tay)')+'</span><b>'+fmtP(p.p)+'</b><span>Giá trị hiện tại</span><b>'+fmt(g.val)+'</b><span>Lãi/lỗ</span><b class="'+(d<0?'out':'in')+'">'+(d>=0?'+':'')+fmt(d)+'</b><span>Cập nhật giá</span><b>'+fmtT(p.t)+'</b>':'<span>Giá hiện tại</span><b>Chưa có</b>')
+      return'<div class="card"><button class="acc" onclick="invSel('+j+')"><b>'+esc(g.n)+'</b><span>'+(o?'▴':'▾')+'</span></button><div class="kv"><span>Vốn đầu tư</span><b>'+mny(g.amt)+'</b><span>Tổng số lượng</span><b>'+fn(g.qty)+'</b><span>Giá mua bình quân</span><b>'+mnyP(g.amt/g.qty)+'</b><span>Số lần mua</span><b>'+g.list.length+'</b>'
+      +(p?'<span>Giá hiện tại'+(p.auto?'':' (nhập tay)')+'</span><b>'+mnyP(p.p)+'</b><span>Giá trị hiện tại</span><b>'+mny(g.val)+'</b><span>Lãi/lỗ</span><b class="'+(d<0?'out':'in')+'">'+mnyS(d)+'</b><span>Cập nhật giá</span><b>'+fmtT(p.t)+'</b>':'<span>Giá hiện tại</span><b>Chưa có</b>')
       +'</div><div class="btns"><button onclick="pxForm('+j+')">Nhập giá</button></div>'
       +(o?g.list.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(invRow).join(''):'')+'</div>'}).join(''))}).join(''):'<div class="card mute" style="margin-top:10px">Chưa có khoản đầu tư.</div>');
 };
 const kindSel=i=>{const k=kindKeys[i];invHide[k]=!invHide[k];render()};
 const svSel=i=>{svBank=svBank==svKeys[i]?'':svKeys[i];render()},invSel=j=>{invOpen=invOpen==invKeys[j]?'':invKeys[j];render()},loanSel=j=>{loanOpen=loanOpen==loanKeys[j]?'':loanKeys[j];render()};
+const EYE='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">',
+EYE_ON=EYE+'<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+EYE_OFF=EYE+'<path d="M17.94 17.94A10.9 10.9 0 0 1 12 19C5 19 1 12 1 12a18.6 18.6 0 0 1 5.06-5.94M9.9 4.24A9.1 9.1 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+const eyeBtn=()=>'<button class="eye" onclick="togHide()" aria-label="'+(hideBal?'Hiện số dư':'Ẩn số dư')+'">'+(hideBal?EYE_OFF:EYE_ON)+'</button>';
+function togHide(){hideBal=!hideBal;try{localStorage.setItem('chitieu.hide',hideBal?'1':'0')}catch(e){}render()}
 function goto(p){page=p;render();scrollTo(0,0)}
 /* ---------- giá thị trường ---------- */
 let pxMsg='',pxBusy=false;
@@ -328,6 +335,7 @@ function imp(el){const f=el.files[0];if(!f)return;const r=new FileReader();
     save();render();msg('Đã nhập '+n+' mục mới.')}catch(x){msg('File không hợp lệ. Hãy chọn file sao lưu do ứng dụng này tạo ra.')}};
   r.readAsText(f)}
 let sv0;try{sv0=localStorage.getItem('chitieu.sb')}catch(e){}
+try{hideBal=localStorage.getItem('chitieu.hide')=='1'}catch(e){}
 sb(innerWidth<=760?false:sv0!='0');render();
 refreshPx();setInterval(()=>{if(!document.hidden)refreshPx()},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshPx()});
