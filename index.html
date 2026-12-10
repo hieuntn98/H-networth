@@ -59,6 +59,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}dialog h3{margin:0 0 4px}
 .sub{border-top:1px dashed var(--line);padding:10px 0;margin-top:8px}
 .gh{font-size:1.05rem;margin:18px 2px 8px}
 .kh{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;background:var(--line);border:0;border-radius:10px;padding:11px 12px;margin:14px 0 10px;font-weight:700;font-size:.95rem;text-align:left}
+.sh{display:flex;justify-content:space-between;align-items:center;margin:14px 0 2px;padding-top:10px;border-top:1px dashed var(--line)}.sh+.tx{border-top:0}
 :focus-visible{outline:2px solid var(--in);outline-offset:2px}
 </style>
 </head>
@@ -165,11 +166,11 @@ function loanForm(id){
     o.kind=o.kind=='Đi vay'?'borrow':'lend';
     if(id)Object.assign(l,o);else S.loans.push({id:uid(),pays:[],...o})});
 }
-function payForm(id){
-  const l=find('loans',id),r=rem(l);
-  form(l.kind=='lend'?'Thu hồi nợ':'Trả nợ',[{k:'amount',l:'Số tiền (₫)',t:'number',m:1},{k:'date',l:'Ngày',t:'date'}],{amount:r,date:T},o=>{
-    if(!(o.amount>0)||o.amount>r)return'Số tiền phải lớn hơn 0 và không vượt quá '+fmt(r);
-    l.pays.push({id:uid(),...o})});
+function personPay(j,kind){
+  const key=loanKeys[j],L=S.loans.filter(l=>l.who.trim().toLowerCase()==key&&l.kind==kind&&rem(l)>0).sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id)),tot=L.reduce((a,l)=>a+rem(l),0);
+  form(kind=='lend'?'Thu hồi nợ':'Trả nợ',[{k:'amount',l:'Số tiền (₫)',t:'number',m:1},{k:'date',l:'Ngày',t:'date'}],{amount:tot,date:T},o=>{
+    if(!(o.amount>0)||o.amount>tot)return'Số tiền phải lớn hơn 0 và không vượt quá '+fmt(tot);
+    let left=o.amount;L.forEach(l=>{const x=Math.min(rem(l),left);if(x>0){l.pays.push({id:uid(),date:o.date,amount:x});left-=x}})});
 }
 function invForm(id){
   const i=find('inv',id);
@@ -235,12 +236,16 @@ pages.sav=()=>{
   +'<h2 class="gh">Các sổ tiết kiệm'+(svBank&&B[svBank]?': '+esc(B[svBank].n):'')+'</h2>'
   +(svBank?'<div class="btns" style="margin:0 0 10px"><button onclick="svBank=\'\';render()">Xem tất cả ngân hàng</button></div>':'')+(L.length?L.map(svRow).join(''):'<div class="card mute">Chưa có sổ nào.</div>');
 };
-const loanRow=l=>{
-  const r=rem(l),lend=l.kind=='lend';
-  return'<div class="sub"><span class="tag" style="margin:0">'+(lend?'Cho vay':'Đi vay')+'</span><div class="bar"><i style="width:'+Math.min(100,paid(l)/l.amount*100)+'%"></i></div><div class="kv"><span>Số tiền</span><b>'+fmt(l.amount)+'</b><span>'+(lend?'Đã thu hồi':'Đã trả')+'</span><b>'+fmt(paid(l))+'</b><span>Còn lại</span><b>'+fmt(r)+'</b><span>Ngày</span><b>'+fmtD(l.date)+'</b>'+(l.due?'<span>Hạn trả</span><b>'+fmtD(l.due)+'</b>':'')+'</div>'
-  +(l.pays.length?'<div class="mute" style="margin-top:6px">'+l.pays.map(p=>fmtD(p.date)+': '+fmt(p.amount)).join(' · ')+'</div>':'')+(l.note?'<div class="mute">'+esc(l.note)+'</div>':'')
-  +'<div class="btns">'+(r>0?'<button class="go" onclick="payForm('+q(l.id)+')">'+(lend?'Thu hồi nợ':'Trả nợ')+'</button>':'')+'<button onclick="loanForm('+q(l.id)+')">Sửa</button><button onclick="del(\'loans\','+q(l.id)+')">Xóa</button></div></div>';
+const loanHist=(g,kind)=>{
+  const lend=kind=='lend',L=g.list.filter(l=>l.kind==kind).sort((a,b)=>b.date.localeCompare(a.date));
+  if(!L.length)return'';
+  const P=[];L.forEach(l=>l.pays.forEach(p=>P.push({l,p})));P.sort((a,b)=>b.p.date.localeCompare(a.p.date));
+  return'<div class="sh"><b>'+(lend?'Lịch sử cho vay':'Lịch sử đi vay')+'</b><span class="mute">Tổng '+fmt(L.reduce((a,l)=>a+l.amount,0))+'</span></div>'
+  +L.map(l=>{const r=rem(l);return'<div class="tx" onclick="loanForm('+q(l.id)+')"><div class="m"><div>'+fmtD(l.date)+'</div></div><div class="'+(lend?'out':'in')+'">'+fmt(l.amount)+'</div><button class="del" onclick="event.stopPropagation();del(\'loans\','+q(l.id)+')" aria-label="Xóa">&times;</button></div>'}).join('')
+  +'<div class="sh"><b>'+(lend?'Lịch sử thu hồi':'Lịch sử trả nợ')+'</b><span class="mute">Tổng '+fmt(P.reduce((a,x)=>a+x.p.amount,0))+'</span></div>'
+  +(P.length?P.map(x=>'<div class="tx" style="cursor:default"><div class="m"><div>'+fmtD(x.p.date)+'</div></div><div class="'+(lend?'in':'out')+'">'+fmt(x.p.amount)+'</div><button class="del" onclick="delPay('+q(x.l.id)+','+q(x.p.id)+')" aria-label="Xóa">&times;</button></div>').join(''):'<div class="mute">Chưa có giao dịch.</div>');
 };
+function delPay(lid,pid){if(confirm('Xóa lần thanh toán này?')){const l=find('loans',lid);l.pays=l.pays.filter(p=>p.id!=pid);save();render()}}
 pages.loans=()=>{
   const c=calc(),G={};
   S.loans.forEach(l=>{const k=l.who.trim().toLowerCase(),g=G[k]=G[k]||{n:l.who.trim(),la:0,lp:0,ba:0,bp:0,list:[]};
@@ -251,7 +256,7 @@ pages.loans=()=>{
     return'<div class="card"><button class="acc" onclick="loanSel('+j+')"><b>'+esc(g.n)+'</b><span>'+(o?'▴':'▾')+'</span></button><div class="kv">'
     +(g.la?'<span>Cho vay</span><b>'+fmt(g.la)+'</b><span>Đã thu hồi</span><b>'+fmt(g.lp)+'</b><span>Còn phải thu</span><b class="in">'+fmt(g.la-g.lp)+'</b>':'')
     +(g.ba?'<span>Đi vay</span><b>'+fmt(g.ba)+'</b><span>Đã trả</span><b>'+fmt(g.bp)+'</b><span>Còn phải trả</span><b class="out">'+fmt(g.ba-g.bp)+'</b>':'')+'</div>'
-    +(o?g.list.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(loanRow).join(''):'')+'</div>'}).join(''):'<div class="card mute">Chưa có khoản vay nợ.</div>');
+    +'<div class="btns">'+(g.la-g.lp>0?'<button class="go" onclick="personPay('+j+',\'lend\')">Thu hồi nợ</button>':'')+(g.ba-g.bp>0?'<button class="go" onclick="personPay('+j+',\'borrow\')">Trả nợ</button>':'')+'</div>'+(o?'<div class="mute" style="margin-top:8px">Chạm vào một khoản vay để sửa.</div>'+loanHist(g,'lend')+loanHist(g,'borrow'):'')+'</div>'}).join(''):'<div class="card mute">Chưa có khoản vay nợ.</div>');
 };
 const invRow=i=>'<div class="sub"><div class="kv"><span>Thời gian</span><b>'+fmtD(i.date)+'</b><span>Giá mua</span><b>'+fmtP(i.price)+'</b><span>Số lượng</span><b>'+fn(i.qty)+'</b><span>Tổng số tiền</span><b>'+fmt(i.price*i.qty)+'</b></div><div class="btns"><button onclick="invForm('+q(i.id)+')">Sửa</button><button onclick="del(\'inv\','+q(i.id)+')">Xóa</button></div></div>';
 pages.inv=()=>{
